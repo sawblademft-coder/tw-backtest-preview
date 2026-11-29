@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股多策略歷史回測與驗證平台 v1.0</title>
+  <link rel="icon" type="image/png" href="./static/logo.png" />
+  <script src="./static/vendor/tailwindcss.js"></script>
+  <script src="./static/vendor/echarts.min.js"></script>
+  <style>
+    body { background: #090d16; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; }
+    .tab-btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #94a3b8; transition: all .15s; }
+    .tab-btn.active { background: #0ea5e9; color: #fff; }
+    .heat-cell { transition: transform .12s, box-shadow .12s; cursor: pointer; }
+    .heat-cell:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(14,165,233,0.25); }
+    input[type="number"] { background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 6px 10px; width: 100%; font-size: 13px; }
+    @media print {
+      body { background: #fff !important; color: #0f172a !important; }
+      header, .no-print { display: none !important; }
+      .card { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }
+      section.hidden { display: block !important; margin-bottom: 16px; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img src="./static/logo.png" alt="Logo" class="h-9 w-auto object-contain" />
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-bold rounded bg-sky-500/20 text-sky-400 border border-sky-500/30">v1.0 正式規格</span>
+            <h1 class="text-lg font-bold text-white">台股多策略歷史回測與驗證平台</h1>
+          </div>
+          <p id="subInfo" class="text-xs text-slate-400 mt-0.5">載入資料狀態中...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 no-print">
+        <button onclick="window.print()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">列印 / PDF 報告</button>
+        <button onclick="exportCSV()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">匯出 CSV 總表</button>
+        <button id="runBtn" onclick="runBacktest()" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-400 text-white">▶ 執行 32 組五年回測</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-5">
+    <!-- Async Progress Banner -->
+    <div id="progressBanner" class="hidden card p-4 border-sky-500/40 bg-sky-950/30 no-print">
+      <div class="flex items-center justify-between text-xs mb-2">
+        <span id="progressMsg" class="font-semibold text-sky-300">準備中...</span>
+        <span id="progressPct" class="font-mono text-sky-400">0%</span>
+      </div>
+      <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div id="progressBar" class="h-full bg-sky-500 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+    <!-- Top Summary KPIs -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">驗證標的數 (含ETF)</div>
+        <div id="kpiSymbols" class="text-xl font-bold text-white mt-1">--</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">Point-in-Time 檢核</div>
+        <div id="kpiPit" class="text-xl font-bold text-emerald-400 mt-1">--</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">最佳策略組合</div>
+        <div id="kpiBestCombo" class="text-xl font-bold text-sky-400 mt-1">--</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">最高年化報酬 (CAGR)</div>
+        <div id="kpiBestCagr" class="text-xl font-bold text-emerald-400 mt-1">--</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">最低最大回撤 (MDD)</div>
+        <div id="kpiBestMdd" class="text-xl font-bold text-amber-400 mt-1">--</div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3 no-print">
+      <button class="tab-btn active" onclick="switchTab('matrix', this)">32 組交叉矩陣熱圖</button>
+      <button class="tab-btn" onclick="switchTab('ranking', this)">四維綜合排行榜</button>
+      <button class="tab-btn" onclick="switchTab('detail', this)">單一策略明細 &amp; 多維驗證</button>
+      <button class="tab-btn" onclick="switchTab('params', this)">後台參數實驗室</button>
+      <button class="tab-btn" onclick="switchTab('quality', this)">資料品質與缺口檢視</button>
+      <button class="tab-btn" onclick="switchTab('guide', this)">使用說明與流程</button>
+    </div>
+
+    <!-- Tab 1: Matrix -->
+    <section id="tab-matrix" class="card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">8 × 4 選股與操作交叉驗證矩陣</h2>
+          <p class="text-xs text-slate-400">點擊任意格子可查看該組合的 5 年淨值曲線、滾動起點、Walk-Forward 與交易明細。</p>
+        </div>
+        <select id="matrixMetric" onchange="renderMatrix()" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200">
+          <option value="composite_score">綜合評分 (0~100)</option>
+          <option value="cagr_pct">年化報酬 CAGR (%)</option>
+          <option value="total_return_pct">5年累計報酬 (%)</option>
+          <option value="sharpe">夏普比率 (Sharpe)</option>
+          <option value="mdd_pct">最大回撤 MDD (%)</option>
+        </select>
+      </div>
+      <div id="matrixGrid" class="overflow-x-auto"></div>
+    </section>
+
+    <!-- Tab 2: Ranking -->
+    <section id="tab-ranking" class="card p-5 hidden">
+      <h2 class="text-base font-bold text-white mb-3">四維綜合評分排行榜（30% 報酬 / 25% 風險調整 / 20% 回撤 / 15% 滾動 / 10% OOS）</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left">
+          <thead class="text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 px-2">名次</th>
+              <th class="py-2 px-2">組合</th>
+              <th class="py-2 px-2">綜合評分</th>
+              <th class="py-2 px-2">累計報酬</th>
+              <th class="py-2 px-2">CAGR</th>
+              <th class="py-2 px-2">MDD</th>
+              <th class="py-2 px-2">Sharpe</th>
+              <th class="py-2 px-2">Sortino</th>
+              <th class="py-2 px-2">12M滾動勝率</th>
+              <th class="py-2 px-2">OOS衰減比</th>
+              <th class="py-2 px-2">交易次數</th>
+            </tr>
+          </thead>
+          <tbody id="rankingBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Detail -->
+    <section id="tab-detail" class="space-y-4 hidden">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h2 id="detailTitle" class="text-base font-bold text-white">策略明細</h2>
+            <p id="detailSub" class="text-xs text-slate-400"></p>
+          </div>
+          <select id="detailSelect" onchange="loadDetail(this.value)" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200"></select>
+        </div>
+        <div id="equityChart" style="height: 340px;" class="w-full"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card p-4">
+          <h3 class="text-sm font-bold text-white mb-2">驗證 B：滾動起點多窗口統計 (每 3 個月開倉)</h3>
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr><th class="py-1.5">觀察期</th><th>組數</th><th>平均報酬</th><th>中位數</th><th>勝率</th><th>最佳 / 最差</th></tr>
+            </thead>
+            <tbody id="rollingBody" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+        <div class="card p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white">驗證 C &amp; D：Walk-Forward 與市場環境分段</h3>
+          <div id="wfCards" class="grid grid-cols-3 gap-2 text-xs"></div>
+          <div id="regimeCards" class="grid grid-cols-4 gap-2 text-xs"></div>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <h3 class="text-sm font-bold text-white mb-2">近期交易明細 (最多顯示近 50 筆)</h3>
+        <div class="overflow-x-auto max-h-72">
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr><th class="py-1.5">標的</th><th>進場日</th><th>出場日</th><th>股數</th><th>進場價</th><th>出場價</th><th>損益(元)</th><th>報酬%</th><th>出場原因</th></tr>
+            </thead>
+            <tbody id="tradesBody" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Params -->
+    <section id="tab-params" class="card p-5 hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">後台可調參數實驗室（禁止硬編碼）</h2>
+          <p class="text-xs text-slate-400">調整後點擊儲存並重跑 32 組回測，即可進行敏感度驗證。</p>
+        </div>
+        <button onclick="saveAndRerun()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">套用參數並重跑回測</button>
+      </div>
+      <div id="paramsForm" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"></div>
+    </section>
+
+    <!-- Tab 5: Data Quality -->
+    <section id="tab-quality" class="card p-5 hidden space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-white">P0 資料品質與限制揭露（Milestone 1 檢核）</h2>
+        <p class="text-xs text-slate-400">透明揭露目前免費公開資料之欄位覆蓋率、Point-in-Time 檢核與已知缺口。</p>
+      </div>
+      <div id="qualityContent" class="space-y-4 text-xs"></div>
+    </section>
+
+    <!-- Tab 6: Usage Guide & Flowchart -->
+    <section id="tab-guide" class="card p-5 hidden space-y-6">
+      <div>
+        <h2 class="text-base font-bold text-white">平台使用流程圖與白話說明</h2>
+        <p class="text-xs text-slate-400 mt-0.5">第一次使用只要照著下方 5 個步驟操作，就能快速找出最適合的台股策略組合。</p>
+      </div>
+
+      <!-- Visual Flowchart -->
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch text-xs">
+        <div class="p-4 rounded-xl bg-slate-900 border border-sky-500/40 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold mb-2">步驟 1</span>
+            <h3 class="font-bold text-white text-sm mb-1">看「資料品質」</h3>
+            <p class="text-slate-400">先點「資料品質與缺口檢視」，確認 160 檔標的與財報覆蓋率，了解哪些項目是 <code class="text-amber-300">N/A</code>。</p>
+          </div>
+          <div class="mt-3 text-sky-400 font-semibold">→ 確認數據可信</div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900 border border-emerald-500/40 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold mb-2">步驟 2</span>
+            <h3 class="font-bold text-white text-sm mb-1">挑「高分組合」</h3>
+            <p class="text-slate-400">看「32 組交叉矩陣熱圖」或「排行榜」，挑出綠色高分、回撤低（MDD 小）的前幾名策略。</p>
+          </div>
+          <div class="mt-3 text-emerald-400 font-semibold">→ 點格子進明細</div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900 border border-indigo-500/40 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold mb-2">步驟 3</span>
+            <h3 class="font-bold text-white text-sm mb-1">檢查「明細與穩定度」</h3>
+            <p class="text-slate-400">在「單一策略明細」看 5 年淨值曲線、不同時間進場勝率（滾動起點）與最後 1 年樣本外表現。</p>
+          </div>
+          <div class="mt-3 text-indigo-400 font-semibold">→ 確認不是靠運氣</div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900 border border-amber-500/40 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold mb-2">步驟 4</span>
+            <h3 class="font-bold text-white text-sm mb-1">做「參數實驗」</h3>
+            <p class="text-slate-400">到「後台參數實驗室」調整停損%、停利% 或持股上限，按「套用並重跑」測試敏感度。</p>
+          </div>
+          <div class="mt-3 text-amber-400 font-semibold">→ 觀察分數變化</div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-600 flex flex-col justify-between">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-slate-700 text-slate-200 font-bold mb-2">步驟 5</span>
+            <h3 class="font-bold text-white text-sm mb-1">匯出報告</h3>
+            <p class="text-slate-400">按右上角「匯出 CSV 總表」保存數據，或按「列印 / PDF 報告」直接印出或存成 PDF。</p>
+          </div>
+          <div class="mt-3 text-slate-300 font-semibold">✔ 完成研究存檔</div>
+        </div>
+      </div>
+
+      <!-- Plain-Language Glossary & Tips -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <h3 class="font-bold text-white text-sm">常見指標白話解釋</h3>
+          <ul class="space-y-1.5 text-slate-300">
+            <li><strong class="text-sky-400">綜合評分 (0~100)</strong>：結合報酬、風險、回撤、滾動勝率與樣本外表現的總分，越高越好。</li>
+            <li><strong class="text-emerald-400">CAGR (年化報酬率)</strong>：平均每年複利賺幾 %。</li>
+            <li><strong class="text-amber-400">MDD (最大回撤)</strong>：從最高點往下跌最多曾賠幾 %（越小越安心）。</li>
+            <li><strong class="text-indigo-400">Sharpe (夏普比率)</strong>：承擔每單位波動換到的報酬，通常 &gt; 1.0 算相當穩健。</li>
+            <li><strong class="text-slate-400">N/A (不列入排名)</strong>：代表該策略 5 年交易不到 30 筆（統計樣本太少）或免費資料源缺該欄位。</li>
+          </ul>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <h3 class="font-bold text-white text-sm">操作小提醒</h3>
+          <ul class="space-y-1.5 text-slate-300">
+            <li>• <strong>想看某組策略的詳細買賣</strong>：在熱圖或排行榜直接「點擊那一格 / 那一列」，就會自動跳過去。</li>
+            <li>• <strong>重跑回測要多久？</strong>：按一次大約 <strong>8～11 秒</strong>，畫面上方會顯示即時進度條。</li>
+            <li>• <strong>為什麼有的策略寫 N/A？</strong>：目前免費資料源沒有「券商分點」與「千張大股東週持股」，因此不硬算、直接標示 N/A 避免誤導。</li>
+            <li>• <strong>內網連線網址</strong>：公司區網 <code class="text-sky-300">192.168.1.206:8160</code> ／ ZeroTier <code class="text-sky-300">10.221.246.70:8160</code>。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const S_NAMES = {
+      S1: "S1 葛拉漢安全邊際", S2: "S2 歐尼爾 CAN SLIM", S3: "S3 彼得林區 GARP", S4: "S4 盃柄型突破",
+      S5: "S5 均線多頭拉回", S6: "S6 法人鎖碼", S7: "S7 大股東增持(N/A)", S8: "S8 神奇公式"
+    };
+    const O_NAMES = { O1: "O1 CAN SLIM", O2: "O2 葛蘭碧", O3: "O3 法人跟蹤", O4: "O4 事件驅動" };
+
+    let backtestData = null;
+    let currentParams = null;
+    let chartInst = null;
+
+    function switchTab(id, btn) {
+      document.querySelectorAll("section[id^='tab-']").forEach(s => s.classList.add("hidden"));
+      document.getElementById("tab-" + id).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (id === "detail" && chartInst) setTimeout(() => chartInst.resize(), 80);
+    }
+
+    async function init() {
+      try {
+        const dq = await fetch("./api/data-quality.json").then(r => r.json());
+        document.getElementById("kpiSymbols").textContent = `${dq.prices_symbols_covered} 檔 (存續樣本)`;
+        document.getElementById("kpiPit").textContent = dq.pit_no_lookahead_pass ? "PASS (實值完整)" : "WARN (部分缺值)";
+        document.getElementById("kpiPit").className = dq.pit_no_lookahead_pass ? "text-xl font-bold text-emerald-400 mt-1" : "text-xl font-bold text-amber-400 mt-1";
+        const roeCov = dq.financial_coverage_pct ? (dq.financial_coverage_pct.roe ?? 0) : 0;
+        document.getElementById("subInfo").textContent = `區間：${dq.date_min || '--'} ～ ${dq.date_max || '--'} (${dq.backtest_trading_days}日) ｜ 財報 ${dq.financial_symbols || 0} 檔 (ROE覆蓋 ${roeCov}%) ｜ ⚠️ 含生存者偏差提醒`;
+        renderQualityTab(dq);
+      } catch (e) {
+        document.getElementById("subInfo").textContent = "尚未完成 P0 資料載入";
+      }
+
+      currentParams = await fetch("./api/params.json").then(r => r.json());
+      renderParamsForm();
+
+      const res = await fetch("./api/results.json");
+      if (res.ok) {
+        backtestData = await res.json();
+        onDataLoaded();
+      }
+    }
+
+    function onDataLoaded() {
+      const combos = backtestData.combos || [];
+      const valid = combos.filter(c => c.is_valid_sample);
+      if (!combos.length) return;
+      if (valid.length) {
+        const top = valid[0];
+        document.getElementById("kpiBestCombo").textContent = `${top.combo_id} (${top.composite_score}分)`;
+        const bestCagrObj = valid.reduce((a, b) => (a.metrics.cagr_pct > b.metrics.cagr_pct ? a : b));
+        const minMddObj = valid.reduce((a, b) => (a.metrics.mdd_pct < b.metrics.mdd_pct ? a : b));
+        document.getElementById("kpiBestCagr").textContent = `${bestCagrObj.metrics.cagr_pct.toFixed(2)}% (${bestCagrObj.combo_id})`;
+        document.getElementById("kpiBestMdd").textContent = `${minMddObj.metrics.mdd_pct.toFixed(2)}% (${minMddObj.combo_id})`;
+      } else {
+        document.getElementById("kpiBestCombo").textContent = "無有效樣本";
+      }
+
+      renderMatrix();
+      renderRanking();
+
+      const sel = document.getElementById("detailSelect");
+      sel.innerHTML = combos.map(c => `<option value="${c.combo_id}">${c.rank ? '#' + c.rank : 'N/A'} ${c.combo_id} (${c.is_valid_sample ? '評分 ' + c.composite_score : '樣本不足'})</option>`).join("");
+      loadDetail((valid[0] || combos[0]).combo_id);
+    }
+
+    function renderMatrix() {
+      if (!backtestData) return;
+      const metric = document.getElementById("matrixMetric").value;
+      const map = {};
+      backtestData.combos.forEach(c => { map[c.combo_id] = c; });
+
+      let html = `<table class="w-full text-xs border-collapse"><thead><tr><th class="p-2 text-left text-slate-400">選股 \\ 操作</th>`;
+      Object.keys(O_NAMES).forEach(o => { html += `<th class="p-2 text-center text-slate-300">${O_NAMES[o]}</th>`; });
+      html += `</tr></thead><tbody>`;
+
+      Object.keys(S_NAMES).forEach(s => {
+        html += `<tr class="border-t border-slate-800"><td class="p-2 font-semibold text-slate-200 whitespace-nowrap">${S_NAMES[s]}</td>`;
+        Object.keys(O_NAMES).forEach(o => {
+          const cid = `${s}_${o}`;
+          const item = map[cid];
+          if (!item || !item.is_valid_sample) {
+            const trCnt = item ? item.metrics.trade_count : 0;
+            const reason = item && item.na_reason ? item.na_reason : "N/A";
+            html += `<td class="p-1.5"><div title="${reason}" onclick="jumpDetail('${cid}')" class="heat-cell bg-slate-900/90 text-slate-500 rounded-lg p-2.5 text-center border border-slate-800">
+              <div class="font-bold text-sm">N/A</div>
+              <div class="text-[11px] opacity-75">交易 ${trCnt} 筆</div>
+            </div></td>`;
+            return;
+          }
+          const val = metric === "composite_score" ? item.composite_score : item.metrics[metric];
+          let bg = "bg-slate-800/70 text-slate-300";
+          if (metric === "mdd_pct") {
+            bg = val <= 15 ? "bg-emerald-900/50 text-emerald-300" : val <= 25 ? "bg-amber-900/40 text-amber-300" : "bg-rose-900/50 text-rose-300";
+          } else if (metric === "composite_score") {
+            bg = val >= 65 ? "bg-emerald-900/60 text-emerald-300" : val >= 45 ? "bg-sky-900/50 text-sky-300" : "bg-slate-800/70 text-slate-400";
+          } else {
+            bg = val > 0 ? "bg-emerald-900/50 text-emerald-300" : val < 0 ? "bg-rose-900/50 text-rose-300" : "bg-slate-800/70 text-slate-400";
+          }
+          const unit = (metric.includes("pct")) ? "%" : "";
+          html += `<td class="p-1.5"><div onclick="jumpDetail('${cid}')" class="heat-cell ${bg} rounded-lg p-2.5 text-center border border-white/5">
+            <div class="font-bold text-sm">${val}${unit}</div>
+            <div class="text-[11px] opacity-75">交易 ${item.metrics.trade_count} 筆</div>
+          </div></td>`;
+        });
+        html += `</tr>`;
+      });
+      html += `</tbody></table>`;
+      document.getElementById("matrixGrid").innerHTML = html;
+    }
+
+    function renderRanking() {
+      const tbody = document.getElementById("rankingBody");
+      tbody.innerHTML = backtestData.combos.map(c => {
+        const m = c.metrics;
+        const r12 = c.rolling.q3m["12M"] ? c.rolling.q3m["12M"].win_rate_pct : 0;
+        const deg = c.walk_forward.degradation_ratio ?? 0;
+        if (!c.is_valid_sample) {
+          return `<tr class="hover:bg-slate-800/40 cursor-pointer text-slate-500" onclick="jumpDetail('${c.combo_id}')">
+            <td class="py-2 px-2">N/A</td>
+            <td class="py-2 px-2 font-semibold">${c.combo_id}</td>
+            <td class="py-2 px-2" colspan="8">${c.na_reason || 'N/A（樣本不足）'}</td>
+            <td class="py-2 px-2">${m.trade_count}</td>
+          </tr>`;
+        }
+        return `<tr class="hover:bg-slate-800/40 cursor-pointer" onclick="jumpDetail('${c.combo_id}')">
+          <td class="py-2 px-2 font-bold text-sky-400">#${c.rank}</td>
+          <td class="py-2 px-2 font-semibold text-white">${c.combo_id}</td>
+          <td class="py-2 px-2 font-bold text-emerald-400">${c.composite_score}</td>
+          <td class="py-2 px-2 ${m.total_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${m.total_return_pct}%</td>
+          <td class="py-2 px-2">${m.cagr_pct}%</td>
+          <td class="py-2 px-2 text-amber-400">${m.mdd_pct}%</td>
+          <td class="py-2 px-2">${m.sharpe}</td>
+          <td class="py-2 px-2">${m.sortino}</td>
+          <td class="py-2 px-2">${r12}%</td>
+          <td class="py-2 px-2">${deg}</td>
+          <td class="py-2 px-2">${m.trade_count}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function jumpDetail(cid) {
+      document.getElementById("detailSelect").value = cid;
+      loadDetail(cid);
+      switchTab("detail", document.querySelectorAll(".tab-btn")[2]);
+    }
+
+    async function loadDetail(cid) {
+      const summary = backtestData.combos.find(c => c.combo_id === cid);
+      const det = await fetch(`../api/results.json/${cid}.json`).then(r => r.json());
+      document.getElementById("detailTitle").textContent = `${cid}（${S_NAMES[summary.strategy_id]} ＋ ${O_NAMES[summary.op_id]}）`;
+      document.getElementById("detailSub").textContent = `綜合評分 ${summary.composite_score} ｜ ${summary.dedup_note || '無重疊訊號'}`;
+
+      // Chart
+      const el = document.getElementById("equityChart");
+      if (!chartInst) chartInst = echarts.init(el);
+      chartInst.setOption({
+        backgroundColor: "transparent",
+        tooltip: { trigger: "axis" },
+        grid: { left: 16, right: 20, top: 20, bottom: 20, containLabel: true },
+        xAxis: { type: "category", data: det.daily_equity.map(d => d.date), axisLabel: { color: "#94a3b8" } },
+        yAxis: { type: "value", scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } } },
+        series: [{
+          name: "帳戶淨值 (NTD)",
+          type: "line",
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 2, color: "#38bdf8" },
+          areaStyle: { color: "rgba(56,189,248,0.12)" },
+          data: det.daily_equity.map(d => d.equity)
+        }]
+      });
+
+      // Rolling
+      const q3 = summary.rolling.q3m;
+      document.getElementById("rollingBody").innerHTML = ["3M", "6M", "12M", "24M"].map(w => {
+        const r = q3[w] || {};
+        return `<tr><td class="py-1.5 font-semibold">${w}</td><td>${r.count || 0}</td><td>${r.mean_pct || 0}%</td><td>${r.median_pct || 0}%</td><td class="text-emerald-400">${r.win_rate_pct || 0}%</td><td>${r.best_pct || 0}% / ${r.worst_pct || 0}%</td></tr>`;
+      }).join("");
+
+      // WF & Regime
+      const wf = summary.walk_forward;
+      document.getElementById("wfCards").innerHTML = [
+        ["訓練集 (IS)", wf.in_sample], ["驗證集 (Val)", wf.validation], ["樣本外 (OOS)", wf.out_of_sample]
+      ].map(([lbl, v]) => `<div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-slate-400">${lbl}</div><div class="font-bold text-sm mt-0.5">${v ? v.return_pct : 0}%</div><div class="text-[11px] text-slate-500">年化 ${v ? v.ann_return_pct : 0}%</div></div>`).join("");
+
+      const rg = summary.regime_breakdown;
+      document.getElementById("regimeCards").innerHTML = [
+        ["多頭", rg.BULL], ["空頭", rg.BEAR], ["盤整", rg.SIDEWAYS], ["高波動", rg.HIGH_VOL]
+      ].map(([lbl, v]) => `<div class="p-2 rounded-lg bg-slate-900 border border-slate-800"><div class="text-slate-400">${lbl}</div><div class="font-bold mt-0.5">${v ? v.cum_return_pct : 0}%</div><div class="text-[11px] text-slate-500">${v ? v.days : 0}日</div></div>`).join("");
+
+      // Trades
+      const trs = (det.trades || []).slice(-50).reverse();
+      document.getElementById("tradesBody").innerHTML = trs.map(t => `<tr>
+        <td class="py-1.5 font-semibold text-white">${t.symbol}</td><td>${t.entry_date}</td><td>${t.exit_date}</td><td>${t.shares}</td>
+        <td>${t.entry_price}</td><td>${t.exit_price}</td>
+        <td class="${t.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.pnl}</td>
+        <td class="${t.ret_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.ret_pct}%</td>
+        <td class="text-slate-400">${t.reason}</td>
+      </tr>`).join("");
+    }
+
+    function renderParamsForm() {
+      const fields = [
+        ["o1_hard_stop_pct", "O1 硬性停損比例 (例如 0.075 = 7.5%)"],
+        ["o1_take_profit_pct", "O1 停利比例 (例如 0.225 = 22.5%)"],
+        ["max_position_pct", "單一標的持倉上限 (預設 0.20)"],
+        ["max_holdings", "最多同時持有檔數 (預設 10)"],
+        ["risk_per_trade_pct", "單筆風險預算 (預設 0.01)"],
+        ["ma_pullback_tolerance", "S5 均線拉回誤差 (預設 0.025)"],
+        ["kd_oversold_threshold", "S5 KD 低檔門檻 (預設 25)"],
+        ["breakout_vol_ratio", "突破成交量倍數 (預設 1.40)"],
+        ["regime_ma_period", "大盤市場分段 MA 週期 (預設 60)"]
+      ];
+      document.getElementById("paramsForm").innerHTML = fields.map(([k, lbl]) => `
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800">
+          <label class="block text-slate-300 mb-1">${lbl}</label>
+          <input type="number" step="any" id="param_${k}" value="${currentParams[k]}" />
+        </div>
+      `).join("");
+    }
+
+    async function saveAndRerun() {
+      Object.keys(currentParams).forEach(k => {
+        const el = document.getElementById("param_" + k);
+        if (el) currentParams[k] = Number(el.value);
+      });
+      await runBacktest();
+    }
+
+    function renderQualityTab(dq) {
+      const cov = dq.financial_coverage_pct || {};
+      const bars = Object.entries(cov).map(([k, v]) => `
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800">
+          <div class="flex justify-between mb-1"><span class="font-semibold text-slate-200">${k}</span><span class="text-emerald-400 font-bold">${v}%</span></div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500" style="width:${v}%"></div></div>
+        </div>
+      `).join("");
+      const gaps = (dq.known_free_data_gaps || []).map(g => `<li class="text-amber-300">${g}</li>`).join("");
+      document.getElementById("qualityContent").innerHTML = `
+        <div class="p-3 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200">
+          <strong>⚠️ 樣本與偏差提醒：</strong>${dq.sample_bias_notice || ''}
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">${bars}</div>
+        <div class="p-4 rounded-lg bg-slate-900 border border-slate-800">
+          <div class="font-bold text-white mb-2">已知免費資料源缺口（系統已依規格標記 N/A）</div>
+          <ul class="list-disc pl-5 space-y-1">${gaps}</ul>
+        </div>
+      `;
+    }
+
+    async function runBacktest() {
+      alert('此為 GitHub Pages 靜態審查預覽版，無法在瀏覽器端重跑 Python 回測引擎。請檢視已預先算好的 32 組五年回測結果與明細。');
+      return;
+      const btn = document.getElementById("runBtn");
+      const banner = document.getElementById("progressBanner");
+      btn.disabled = true;
+      btn.textContent = "⏳ 背景運算中...";
+      banner.classList.remove("hidden");
+      try {
+        await fetch("/api/run-backtest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(currentParams)
+        });
+        while (true) {
+          await new Promise(r => setTimeout(r, 700));
+          const st = await fetch("/api/backtest-status").then(r => r.json());
+          document.getElementById("progressMsg").textContent = `${st.message} (${st.elapsed_sec}s)`;
+          document.getElementById("progressPct").textContent = `${st.progress_pct}%`;
+          document.getElementById("progressBar").style.width = `${st.progress_pct}%`;
+          if (st.status === "completed") {
+            backtestData = await fetch("./api/results.json").then(r => r.json());
+            onDataLoaded();
+            break;
+          }
+          if (st.status === "failed") {
+            alert("回測失敗：" + st.error);
+            break;
+          }
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "▶ 執行 32 組五年回測";
+        setTimeout(() => banner.classList.add("hidden"), 2500);
+      }
+    }
+
+    function exportCSV() {
+      if (!backtestData) return;
+      const rows = [["Rank", "Combo", "Score", "TotalReturn%", "CAGR%", "MDD%", "Sharpe", "Sortino", "Trades"]];
+      backtestData.combos.forEach(c => {
+        const m = c.metrics;
+        rows.push([c.rank, c.combo_id, c.composite_score, m.total_return_pct, m.cagr_pct, m.mdd_pct, m.sharpe, m.sortino, m.trade_count]);
+      });
+      const csv = rows.map(r => r.join(",")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "tw_backtest_32_combos.csv";
+      a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>
