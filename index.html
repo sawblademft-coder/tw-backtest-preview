@@ -3,171 +3,193 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台股多策略歷史回測與驗證平台 v1.0</title>
+  <title>台股積極成長與盤中哨兵平台 v1.1（雙模式完整對照）</title>
   <link rel="icon" type="image/png" href="./static/logo.png" />
   <script src="./static/vendor/tailwindcss.js"></script>
   <script src="./static/vendor/echarts.min.js"></script>
   <style>
     body { background: #090d16; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif; }
     .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; }
-    .tab-btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #94a3b8; transition: all .15s; }
+    .tab-btn { padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #94a3b8; transition: all .15s; }
     .tab-btn.active { background: #0ea5e9; color: #fff; }
-    .heat-cell { transition: transform .12s, box-shadow .12s; cursor: pointer; }
-    .heat-cell:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(14,165,233,0.25); }
-    input[type="number"] { background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 6px 10px; width: 100%; font-size: 13px; }
-    @media print {
-      body { background: #fff !important; color: #0f172a !important; }
-      header, .no-print { display: none !important; }
-      .card { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }
-      section.hidden { display: block !important; margin-bottom: 16px; }
-    }
+    input, select { background: #0f172a; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 7px 10px; font-size: 13px; }
   </style>
 </head>
 <body class="min-h-screen">
-  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-30">
+  <header class="border-b border-slate-800 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <img src="./static/logo.png" alt="Logo" class="h-9 w-auto object-contain" />
         <div>
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 text-xs font-bold rounded bg-sky-500/20 text-sky-400 border border-sky-500/30">v1.0 正式規格</span>
-            <h1 class="text-lg font-bold text-white">台股多策略歷史回測與驗證平台</h1>
+            <span class="px-2 py-0.5 text-xs font-bold rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">雙模式對照版</span>
+            <h1 class="text-lg font-bold text-white">台股積極成長與盤中哨兵平台</h1>
           </div>
-          <p id="subInfo" class="text-xs text-slate-400 mt-0.5">載入資料狀態中...</p>
+          <p id="subInfo" class="text-xs text-slate-400 mt-0.5">載入中...</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
-        <button onclick="window.print()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">列印 / PDF 報告</button>
-        <button onclick="exportCSV()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">匯出 CSV 總表</button>
-        <button id="runBtn" onclick="runBacktest()" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-400 text-white">▶ 執行 32 組五年回測</button>
+      <div class="flex items-center gap-2">
+        <button id="runBtn" onclick="rerunBacktest()" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-400 text-white">▶ 重跑五年驗證</button>
       </div>
     </div>
   </header>
 
   <main class="max-w-7xl mx-auto px-4 py-6 space-y-5">
-    <!-- Async Progress Banner -->
-    <div id="progressBanner" class="hidden card p-4 border-sky-500/40 bg-sky-950/30 no-print">
-      <div class="flex items-center justify-between text-xs mb-2">
-        <span id="progressMsg" class="font-semibold text-sky-300">準備中...</span>
-        <span id="progressPct" class="font-mono text-sky-400">0%</span>
-      </div>
-      <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-        <div id="progressBar" class="h-full bg-sky-500 transition-all duration-300" style="width: 0%"></div>
-      </div>
-    </div>
-    <!-- Top Summary KPIs -->
+    <!-- Top KPI -->
     <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
       <div class="card p-4">
-        <div class="text-xs text-slate-400">驗證標的數 (含ETF)</div>
-        <div id="kpiSymbols" class="text-xl font-bold text-white mt-1">--</div>
+        <div class="text-xs text-slate-400">100萬單筆主力版</div>
+        <div id="kpiTotRet" class="text-xl font-bold text-sky-400 mt-1">--</div>
+        <div id="kpiCagr" class="text-[11px] text-slate-400 mt-0.5">CAGR: --</div>
+      </div>
+      <div class="card p-4 border-amber-500/30">
+        <div class="text-xs text-amber-300">每週5千・100%全個股</div>
+        <div id="kpiWStock" class="text-xl font-bold text-amber-400 mt-1">--</div>
+        <div id="kpiWStockSub" class="text-[11px] text-slate-400 mt-0.5">MDD: --</div>
+      </div>
+      <div class="card p-4 border-emerald-500/30">
+        <div class="text-xs text-emerald-300">每週5千・50/50雙層</div>
+        <div id="kpiWDual" class="text-xl font-bold text-emerald-400 mt-1">--</div>
+        <div id="kpiWDualSub" class="text-[11px] text-slate-400 mt-0.5">MDD: --</div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-slate-400">Point-in-Time 檢核</div>
-        <div id="kpiPit" class="text-xl font-bold text-emerald-400 mt-1">--</div>
+        <div class="text-xs text-slate-400">每週5千・100% 0050</div>
+        <div id="kpiW0050" class="text-xl font-bold text-slate-200 mt-1">--</div>
+        <div id="kpiW0050Sub" class="text-[11px] text-slate-400 mt-0.5">MDD: --</div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-slate-400">最佳策略組合</div>
-        <div id="kpiBestCombo" class="text-xl font-bold text-sky-400 mt-1">--</div>
-      </div>
-      <div class="card p-4">
-        <div class="text-xs text-slate-400">最高年化報酬 (CAGR)</div>
-        <div id="kpiBestCagr" class="text-xl font-bold text-emerald-400 mt-1">--</div>
-      </div>
-      <div class="card p-4">
-        <div class="text-xs text-slate-400">最低最大回撤 (MDD)</div>
-        <div id="kpiBestMdd" class="text-xl font-bold text-amber-400 mt-1">--</div>
+        <div class="text-xs text-slate-400">大盤濾網 / 總投入</div>
+        <div id="kpiContrib" class="text-lg font-bold text-white mt-1">--</div>
+        <div id="regimeBadge" class="text-[11px] mt-0.5">--</div>
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
-    <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3 no-print">
-      <button class="tab-btn active" onclick="switchTab('matrix', this)">32 組交叉矩陣熱圖</button>
-      <button class="tab-btn" onclick="switchTab('ranking', this)">四維綜合排行榜</button>
-      <button class="tab-btn" onclick="switchTab('detail', this)">單一策略明細 &amp; 多維驗證</button>
-      <button class="tab-btn" onclick="switchTab('params', this)">後台參數實驗室</button>
-      <button class="tab-btn" onclick="switchTab('quality', this)">資料品質與缺口檢視</button>
-      <button class="tab-btn" onclick="switchTab('guide', this)">使用說明與流程</button>
+    <!-- Tabs -->
+    <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      <button class="tab-btn active" onclick="switchTab('overview', this)">1. 戰情總覽 &amp; 雙模式對比</button>
+      <button class="tab-btn" onclick="switchTab('rolling', this)">2. 3/6個月滾動驗證（分開檢視）</button>
+      <button class="tab-btn" onclick="switchTab('picks', this)">3. 今日實戰選股 &amp; 交易明細</button>
+      <button class="tab-btn" onclick="switchTab('sentinel', this)">4. 盤中停損 LINE 哨兵</button>
+      <button class="tab-btn" onclick="switchTab('flow', this)">5. 實戰操作流程說明</button>
+      <button class="tab-btn" onclick="switchTab('spec', this)">6. 操作與系統規格書</button>
     </div>
 
-    <!-- Tab 1: Matrix -->
-    <section id="tab-matrix" class="card p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-base font-bold text-white">8 × 4 選股與操作交叉驗證矩陣</h2>
-          <p class="text-xs text-slate-400">點擊任意格子可查看該組合的 5 年淨值曲線、滾動起點、Walk-Forward 與交易明細。</p>
-        </div>
-        <select id="matrixMetric" onchange="renderMatrix()" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200">
-          <option value="composite_score">綜合評分 (0~100)</option>
-          <option value="cagr_pct">年化報酬 CAGR (%)</option>
-          <option value="total_return_pct">5年累計報酬 (%)</option>
-          <option value="sharpe">夏普比率 (Sharpe)</option>
-          <option value="mdd_pct">最大回撤 MDD (%)</option>
-        </select>
-      </div>
-      <div id="matrixGrid" class="overflow-x-auto"></div>
-    </section>
-
-    <!-- Tab 2: Ranking -->
-    <section id="tab-ranking" class="card p-5 hidden">
-      <h2 class="text-base font-bold text-white mb-3">四維綜合評分排行榜（30% 報酬 / 25% 風險調整 / 20% 回撤 / 15% 滾動 / 10% OOS）</h2>
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs text-left">
-          <thead class="text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="py-2 px-2">名次</th>
-              <th class="py-2 px-2">組合</th>
-              <th class="py-2 px-2">綜合評分</th>
-              <th class="py-2 px-2">累計報酬</th>
-              <th class="py-2 px-2">CAGR</th>
-              <th class="py-2 px-2">MDD</th>
-              <th class="py-2 px-2">Sharpe</th>
-              <th class="py-2 px-2">Sortino</th>
-              <th class="py-2 px-2">12M滾動勝率</th>
-              <th class="py-2 px-2">OOS衰減比</th>
-              <th class="py-2 px-2">交易次數</th>
-            </tr>
-          </thead>
-          <tbody id="rankingBody" class="divide-y divide-slate-800/60"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Tab 3: Detail -->
-    <section id="tab-detail" class="space-y-4 hidden">
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview" class="space-y-4">
+      <!-- Weekly 3-track comparison -->
       <div class="card p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h2 id="detailTitle" class="text-base font-bold text-white">策略明細</h2>
-            <p id="detailSub" class="text-xs text-slate-400"></p>
+            <h2 class="text-base font-bold text-white">每週投入 NT$ 5,000（初始 10 萬）— 三路線分開對比</h2>
+            <p class="text-xs text-slate-400">橘線：100% 全個股進攻（不做 ETF）｜ 綠線：50% 0050 ＋ 50% 個股雙層 ｜ 灰線：100% 0050 ｜ 虛線：投入本金</p>
           </div>
-          <select id="detailSelect" onchange="loadDetail(this.value)" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200"></select>
         </div>
-        <div id="equityChart" style="height: 340px;" class="w-full"></div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="card p-4">
-          <h3 class="text-sm font-bold text-white mb-2">驗證 B：滾動起點多窗口統計 (每 3 個月開倉)</h3>
+        <div id="weeklyChart" style="height: 320px;" class="w-full"></div>
+        <div class="overflow-x-auto mt-4">
           <table class="w-full text-xs text-left">
             <thead class="text-slate-400 border-b border-slate-800">
-              <tr><th class="py-1.5">觀察期</th><th>組數</th><th>平均報酬</th><th>中位數</th><th>勝率</th><th>最佳 / 最差</th></tr>
+              <tr>
+                <th class="py-2">每週投入模式</th><th>總投入本金</th><th>最終總淨值</th><th>淨賺金額</th><th>投入報酬率</th><th>MDD</th><th>勝率 / 交易數</th>
+              </tr>
             </thead>
-            <tbody id="rollingBody" class="divide-y divide-slate-800/60"></tbody>
+            <tbody id="weeklyCompareBody" class="divide-y divide-slate-800/60"></tbody>
           </table>
         </div>
-        <div class="card p-4 space-y-3">
-          <h3 class="text-sm font-bold text-white">驗證 C &amp; D：Walk-Forward 與市場環境分段</h3>
-          <div id="wfCards" class="grid grid-cols-3 gap-2 text-xs"></div>
-          <div id="regimeCards" class="grid grid-cols-4 gap-2 text-xs"></div>
+      </div>
+
+      <!-- Separate Yearly Breakdown + 100W Lump Sum -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card p-5">
+          <h3 class="text-sm font-bold text-white mb-2">100 萬單筆起跑曲線（積極穩健 4 檔 vs 0050）</h3>
+          <div id="mainChart" style="height: 240px;" class="w-full"></div>
+        </div>
+        <div class="card p-5">
+          <h3 class="text-sm font-bold text-white mb-3">各年度報酬率分開檢視（2022～2026）</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr><th class="py-1.5">年度</th><th>100萬主力版</th><th>每週・100%全個股</th><th>每週・50/50雙層</th><th>0050單筆</th></tr>
+              </thead>
+              <tbody id="yearlyTableBody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400">註：所有績效皆已實際扣除雙邊 6 折手續費 (0.0855%，低消1元)、證交稅 (股票 0.3% / ETF 0.1%) 與預期滑價 (0.05%)，並遵守漲停不買、跌停遞延賣出。</p>
+    </section>
+
+    <!-- Tab 2: Rolling (Separate Inspection) -->
+    <section id="tab-rolling" class="space-y-4 hidden">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-white">3 個月 / 6 個月滾動起點驗證（依模式分開檢視）</h2>
+            <p class="text-xs text-slate-400">可獨立切換檢視「100% 全個股（不做 ETF）」、「50/50 雙層配置」或「100 萬單筆主力版」。</p>
+          </div>
+          <select id="rollModeSelect" onchange="renderRolling()">
+            <option value="weekly_stock_only">每週5千・100% 全個股（不做 ETF）</option>
+            <option value="weekly_dual">每週5千・50/50 雙層配置</option>
+            <option value="active">100 萬單筆主力版 (ACTIVE_4)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+            <h3 class="text-sm font-bold text-sky-400 mb-2">每 3 個月開倉一次（19 組起點）</h3>
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr><th class="py-1.5">觀察期</th><th>組數</th><th>平均</th><th>中位數</th><th>勝率</th><th>最佳 / 最差</th></tr>
+              </thead>
+              <tbody id="roll3Body" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+            <h3 class="text-sm font-bold text-emerald-400 mb-2">每 6 個月開倉一次（10 組起點）</h3>
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr><th class="py-1.5">觀察期</th><th>組數</th><th>平均</th><th>中位數</th><th>勝率</th><th>最佳 / 最差</th></tr>
+              </thead>
+              <tbody id="roll6Body" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Picks & Trades -->
+    <section id="tab-picks" class="space-y-4 hidden">
+      <div class="card p-5">
+        <h2 class="text-base font-bold text-white mb-1">今日實戰選股掃描（RS &ge; 75 ＋ 量增 &ge; 1.3x ＋ 投信買超）</h2>
+        <p class="text-xs text-slate-400 mb-3">兩套模式共用同一套個股攻擊選股池，差別只在資金有沒有配 50% 買 0050。</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr><th class="py-2">代號</th><th>名稱</th><th>收盤價</th><th>RS排名</th><th>量比</th><th>投信連買</th><th>硬停損 (-7.5%)</th><th>保本觸發 (+15%)</th><th>操作</th></tr>
+            </thead>
+            <tbody id="picksBody" class="divide-y divide-slate-800/60"></tbody>
+          </table>
         </div>
       </div>
 
-      <div class="card p-4">
-        <h3 class="text-sm font-bold text-white mb-2">近期交易明細 (最多顯示近 50 筆)</h3>
-        <div class="overflow-x-auto max-h-72">
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-bold text-white">5 年歷史交易明細（共 <span id="trTotal">0</span> 筆）</h2>
+          <div class="flex gap-2">
+            <select id="tradeMode" onchange="renderTrades()">
+              <option value="weekly_stock_only">每週5千・100% 全個股</option>
+              <option value="weekly_dual">每週5千・50/50 雙層</option>
+              <option value="active">100萬單筆主力版</option>
+            </select>
+            <select id="tradeSort" onchange="renderTrades()">
+              <option value="latest">由最新到最舊</option>
+              <option value="best">獲利最高前 50 筆</option>
+              <option value="worst">虧損最大前 50 筆</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-96">
           <table class="w-full text-xs text-left">
             <thead class="text-slate-400 border-b border-slate-800">
-              <tr><th class="py-1.5">標的</th><th>進場日</th><th>出場日</th><th>股數</th><th>進場價</th><th>出場價</th><th>損益(元)</th><th>報酬%</th><th>出場原因</th></tr>
+              <tr><th class="py-2">標的</th><th>進場日</th><th>出場日</th><th>股數</th><th>進場價</th><th>出場價</th><th>損益(元)</th><th>報酬%</th><th>出場原因</th></tr>
             </thead>
             <tbody id="tradesBody" class="divide-y divide-slate-800/60"></tbody>
           </table>
@@ -175,102 +197,132 @@
       </div>
     </section>
 
-    <!-- Tab 4: Params -->
-    <section id="tab-params" class="card p-5 hidden space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-base font-bold text-white">後台可調參數實驗室（禁止硬編碼）</h2>
-          <p class="text-xs text-slate-400">調整後點擊儲存並重跑 32 組回測，即可進行敏感度驗證。</p>
+    <!-- Tab 4: LINE Sentinel -->
+    <section id="tab-sentinel" class="space-y-4 hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="card p-5 space-y-3">
+          <h2 class="text-base font-bold text-white">登記持股進盤中哨兵</h2>
+          <div class="space-y-2 text-xs">
+            <input id="hSym" type="text" placeholder="股票代號 (例如 2330)" class="w-full" />
+            <input id="hName" type="text" placeholder="名稱 (選填，例如 台積電)" class="w-full" />
+            <input id="hEntry" type="number" step="any" placeholder="進場成本價" class="w-full" />
+            <input id="hShares" type="number" value="100" placeholder="持有股數" class="w-full" />
+            <button onclick="addHolding()" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-white font-semibold">+ 加入盤中監控</button>
+          </div>
+          <hr class="border-slate-800" />
+          <h3 class="text-sm font-bold text-white">LINE Messaging API 設定</h3>
+          <div class="space-y-2 text-xs">
+            <input id="lineToken" type="text" placeholder="Channel Access Token" class="w-full" />
+            <input id="lineUid" type="text" placeholder="Your User ID (U開頭)" class="w-full" />
+            <div class="flex gap-2">
+              <button onclick="saveLine()" class="flex-1 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold">儲存設定</button>
+              <button onclick="testLine()" class="flex-1 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">測試推播</button>
+            </div>
+          </div>
         </div>
-        <button onclick="saveAndRerun()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">套用參數並重跑回測</button>
+
+        <div class="card p-5 lg:col-span-2 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-white">目前盤中監控持股清單</h2>
+              <p class="text-xs text-slate-400">跌破 -7.5% 硬停損立即觸發 LINE 認賠警示；漲破 +15% 提醒將停損移至成本價。</p>
+            </div>
+            <button onclick="checkSentinelNow()" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950">⚡ 立即檢查即時價並推播</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr><th class="py-2">標的</th><th>股數</th><th>成本</th><th>即時價</th><th>損益%</th><th>停損價(-7.5%)</th><th>保本價(+15%)</th><th>狀態</th><th></th></tr>
+              </thead>
+              <tbody id="sentinelBody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
-      <div id="paramsForm" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"></div>
     </section>
 
-    <!-- Tab 5: Data Quality -->
-    <section id="tab-quality" class="card p-5 hidden space-y-4">
+    <!-- Tab 5: Operational Flowchart -->
+    <section id="tab-flow" class="card p-6 hidden space-y-6">
       <div>
-        <h2 class="text-base font-bold text-white">P0 資料品質與限制揭露（Milestone 1 檢核）</h2>
-        <p class="text-xs text-slate-400">透明揭露目前免費公開資料之欄位覆蓋率、Point-in-Time 檢核與已知缺口。</p>
-      </div>
-      <div id="qualityContent" class="space-y-4 text-xs"></div>
-    </section>
-
-    <!-- Tab 6: Usage Guide & Flowchart -->
-    <section id="tab-guide" class="card p-5 hidden space-y-6">
-      <div>
-        <h2 class="text-base font-bold text-white">平台使用流程圖與白話說明</h2>
-        <p class="text-xs text-slate-400 mt-0.5">第一次使用只要照著下方 5 個步驟操作，就能快速找出最適合的台股策略組合。</p>
+        <h2 class="text-lg font-bold text-white">實戰操作流程說明（雙模式任選：100% 全個股 vs 50/50 雙層）</h2>
+        <p class="text-xs text-slate-400 mt-1">兩套做法共用同一套選股、移動保本與盤中 LINE 哨兵紀律，唯一差別在 Step 1 資金有沒有拆一半給 0050。</p>
       </div>
 
-      <!-- Visual Flowchart -->
-      <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch text-xs">
-        <div class="p-4 rounded-xl bg-slate-900 border border-sky-500/40 flex flex-col justify-between">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold mb-2">步驟 1</span>
-            <h3 class="font-bold text-white text-sm mb-1">看「資料品質」</h3>
-            <p class="text-slate-400">先點「資料品質與缺口檢視」，確認 160 檔標的與財報覆蓋率，了解哪些項目是 <code class="text-amber-300">N/A</code>。</p>
-          </div>
-          <div class="mt-3 text-sky-400 font-semibold">→ 確認數據可信</div>
-        </div>
-
-        <div class="p-4 rounded-xl bg-slate-900 border border-emerald-500/40 flex flex-col justify-between">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold mb-2">步驟 2</span>
-            <h3 class="font-bold text-white text-sm mb-1">挑「高分組合」</h3>
-            <p class="text-slate-400">看「32 組交叉矩陣熱圖」或「排行榜」，挑出綠色高分、回撤低（MDD 小）的前幾名策略。</p>
-          </div>
-          <div class="mt-3 text-emerald-400 font-semibold">→ 點格子進明細</div>
-        </div>
-
-        <div class="p-4 rounded-xl bg-slate-900 border border-indigo-500/40 flex flex-col justify-between">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold mb-2">步驟 3</span>
-            <h3 class="font-bold text-white text-sm mb-1">檢查「明細與穩定度」</h3>
-            <p class="text-slate-400">在「單一策略明細」看 5 年淨值曲線、不同時間進場勝率（滾動起點）與最後 1 年樣本外表現。</p>
-          </div>
-          <div class="mt-3 text-indigo-400 font-semibold">→ 確認不是靠運氣</div>
-        </div>
-
-        <div class="p-4 rounded-xl bg-slate-900 border border-amber-500/40 flex flex-col justify-between">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold mb-2">步驟 4</span>
-            <h3 class="font-bold text-white text-sm mb-1">做「參數實驗」</h3>
-            <p class="text-slate-400">到「後台參數實驗室」調整停損%、停利% 或持股上限，按「套用並重跑」測試敏感度。</p>
-          </div>
-          <div class="mt-3 text-amber-400 font-semibold">→ 觀察分數變化</div>
-        </div>
-
-        <div class="p-4 rounded-xl bg-slate-900 border border-slate-600 flex flex-col justify-between">
-          <div>
-            <span class="inline-block px-2 py-0.5 rounded bg-slate-700 text-slate-200 font-bold mb-2">步驟 5</span>
-            <h3 class="font-bold text-white text-sm mb-1">匯出報告</h3>
-            <p class="text-slate-400">按右上角「匯出 CSV 總表」保存數據，或按「列印 / PDF 報告」直接印出或存成 PDF。</p>
-          </div>
-          <div class="mt-3 text-slate-300 font-semibold">✔ 完成研究存檔</div>
-        </div>
-      </div>
-
-      <!-- Plain-Language Glossary & Tips -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-4 rounded-xl bg-amber-950/20 border border-amber-500/40 space-y-1.5">
+          <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">模式 B：100% 全個股進攻（不做 ETF）</span>
+          <p class="text-slate-200 mt-1">• 每週撥款 <strong>100% 存進攻擊蓄水池</strong>，不買 0050。</p>
+          <p class="text-slate-300">• <strong>優點</strong>：5 年總報酬最高（+297.97%）。</p>
+          <p class="text-slate-300">• <strong>代價</strong>：MDD 約 33.8%，且空頭期間會 100% 空手等待訊號。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/40 space-y-1.5">
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">模式 A：50/50 雙層配置（穩健平衡）</span>
+          <p class="text-slate-200 mt-1">• 每週撥款 <strong>50% 固定買 0050/006208</strong>，<strong>50% 進攻擊蓄水池</strong>。</p>
+          <p class="text-slate-300">• <strong>優點</strong>：MDD 壓低至 26.29%（比純買 0050 更穩），總報酬仍有 +236.94%。</p>
+          <p class="text-slate-300">• <strong>適合</strong>：想週週有感參與市場、不想承受過大回撤者。</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+        <div class="p-4 rounded-xl bg-slate-900 border border-sky-500/40 space-y-2">
+          <span class="inline-block px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold">STEP 1｜每週撥款</span>
+          <h3 class="text-sm font-bold text-white">依選定模式入池</h3>
+          <p class="text-slate-300">選「100% 全個股」或「50/50 雙層」，現金蓄水池滿 15,000 元以上即可準備出擊。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-emerald-500/40 space-y-2">
+          <span class="inline-block px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">STEP 2｜盤後選股</span>
+          <h3 class="text-sm font-bold text-white">挑強勢動能＋投信買超</h3>
+          <p class="text-slate-300">大盤非空頭時，從「今日實戰選股」挑股，集中 <strong>&le; 4 檔</strong>（可用盤後零股或隔早零股買進）。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-amber-500/40 space-y-2">
+          <span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold">STEP 3｜盤中保命</span>
+          <h3 class="text-sm font-bold text-white">觸及 -7.5% 盤中砍</h3>
+          <p class="text-slate-300">買進後立刻登記「盤中 LINE 哨兵」。09:05～13:25 收到停損通知就立刻在盤中砍掉。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-indigo-500/40 space-y-2">
+          <span class="inline-block px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-bold">STEP 4｜移動保本</span>
+          <h3 class="text-sm font-bold text-white">賺 +15% 保本抱波段</h3>
+          <p class="text-slate-300">獲利達 +15% 將停損移至成本價；+25% 啟動 12% 移動停利，或投信連賣 2 日離場。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Formal Specification -->
+    <section id="tab-spec" class="card p-6 hidden space-y-5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold">SPEC v1.1</span>
+          <h2 class="text-lg font-bold text-white mt-1">台股積極成長與盤中哨兵實戰平台 — 雙模式操作與系統規格書</h2>
+        </div>
+        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold">列印 / 另存 PDF</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-          <h3 class="font-bold text-white text-sm">常見指標白話解釋</h3>
-          <ul class="space-y-1.5 text-slate-300">
-            <li><strong class="text-sky-400">綜合評分 (0~100)</strong>：結合報酬、風險、回撤、滾動勝率與樣本外表現的總分，越高越好。</li>
-            <li><strong class="text-emerald-400">CAGR (年化報酬率)</strong>：平均每年複利賺幾 %。</li>
-            <li><strong class="text-amber-400">MDD (最大回撤)</strong>：從最高點往下跌最多曾賠幾 %（越小越安心）。</li>
-            <li><strong class="text-indigo-400">Sharpe (夏普比率)</strong>：承擔每單位波動換到的報酬，通常 &gt; 1.0 算相當穩健。</li>
-            <li><strong class="text-slate-400">N/A (不列入排名)</strong>：代表該策略 5 年交易不到 30 筆（統計樣本太少）或免費資料源缺該欄位。</li>
+          <h3 class="text-sm font-bold text-sky-400">一、雙模式資金配置規格（每週投入）</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-300">
+            <li><strong>模式 A（50/50 雙層配置）</strong>：50% 買進 0050/006208 底倉（證交稅 0.1%），50% 進個股攻擊蓄水池。</li>
+            <li><strong>模式 B（100% 全個股進攻）</strong>：100% 資金進入個股攻擊蓄水池（不做 ETF），追求最大複利成長。</li>
           </ul>
         </div>
-
         <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-          <h3 class="font-bold text-white text-sm">操作小提醒</h3>
-          <ul class="space-y-1.5 text-slate-300">
-            <li>• <strong>想看某組策略的詳細買賣</strong>：在熱圖或排行榜直接「點擊那一格 / 那一列」，就會自動跳過去。</li>
-            <li>• <strong>重跑回測要多久？</strong>：按一次大約 <strong>8～11 秒</strong>，畫面上方會顯示即時進度條。</li>
-            <li>• <strong>為什麼有的策略寫 N/A？</strong>：目前免費資料源沒有「券商分點」與「千張大股東週持股」，因此不硬算、直接標示 N/A 避免誤導。</li>
-            <li>• <strong>內網連線網址</strong>：公司區網 <code class="text-sky-300">192.168.1.206:8160</code> ／ ZeroTier <code class="text-sky-300">10.221.246.70:8160</code>。</li>
+          <h3 class="text-sm font-bold text-emerald-400">二、個股攻擊池選股條件</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-300">
+            <li>收盤 &gt; 20MA、近 120 日 <strong>RS &ge; 75</strong>、量比 &ge; 1.30x、投信淨買超 &ge; 1 日。</li>
+            <li>Point-in-Time 單季 EPS YoY &ge; 15%（嚴守台灣法定公告日），或盃柄突破型態。</li>
+          </ul>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <h3 class="text-sm font-bold text-amber-400">三、風控、移動保本與出場紀律</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-300">
+            <li>集中 &le; 4 檔、單檔上限 25%；加權指數 &lt; 60MA 且下彎時暫停開新倉。</li>
+            <li>-7.5% 硬停損；+15% 移動保本；+25% 啟動回檔 12% 移動停利；或投信連賣 2 日離場。</li>
+          </ul>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <h3 class="text-sm font-bold text-indigo-400">四、盤中 LINE 哨兵與驗證標準</h3>
+          <ul class="list-disc pl-4 space-y-1 text-slate-300">
+            <li>買進可採盤後或隔早零股；停損賣出透過 09:05～13:25 盤中 LINE 哨兵即時執行。</li>
+            <li>扣除雙邊手續費 (0.0855%)、證交稅 (0.3%/0.1%) 與滑價 (0.05%)，並執行 5 年 + 3M/6M 滾動驗證。</li>
           </ul>
         </div>
       </div>
@@ -278,305 +330,205 @@
   </main>
 
   <script>
-    const S_NAMES = {
-      S1: "S1 葛拉漢安全邊際", S2: "S2 歐尼爾 CAN SLIM", S3: "S3 彼得林區 GARP", S4: "S4 盃柄型突破",
-      S5: "S5 均線多頭拉回", S6: "S6 法人鎖碼", S7: "S7 大股東增持(N/A)", S8: "S8 神奇公式"
-    };
-    const O_NAMES = { O1: "O1 CAN SLIM", O2: "O2 葛蘭碧", O3: "O3 法人跟蹤", O4: "O4 事件驅動" };
-
-    let backtestData = null;
-    let currentParams = null;
-    let chartInst = null;
+    let data = null;
+    let mainChart = null, weeklyChart = null;
 
     function switchTab(id, btn) {
       document.querySelectorAll("section[id^='tab-']").forEach(s => s.classList.add("hidden"));
       document.getElementById("tab-" + id).classList.remove("hidden");
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
-      if (id === "detail" && chartInst) setTimeout(() => chartInst.resize(), 80);
+      if (id === "overview") setTimeout(() => { mainChart && mainChart.resize(); weeklyChart && weeklyChart.resize(); }, 80);
     }
 
     async function init() {
-      try {
-        const dq = await fetch("./api/data-quality.json").then(r => r.json());
-        document.getElementById("kpiSymbols").textContent = `${dq.prices_symbols_covered} 檔 (存續樣本)`;
-        document.getElementById("kpiPit").textContent = dq.pit_no_lookahead_pass ? "PASS (實值完整)" : "WARN (部分缺值)";
-        document.getElementById("kpiPit").className = dq.pit_no_lookahead_pass ? "text-xl font-bold text-emerald-400 mt-1" : "text-xl font-bold text-amber-400 mt-1";
-        const roeCov = dq.financial_coverage_pct ? (dq.financial_coverage_pct.roe ?? 0) : 0;
-        document.getElementById("subInfo").textContent = `區間：${dq.date_min || '--'} ～ ${dq.date_max || '--'} (${dq.backtest_trading_days}日) ｜ 財報 ${dq.financial_symbols || 0} 檔 (ROE覆蓋 ${roeCov}%) ｜ ⚠️ 含生存者偏差提醒`;
-        renderQualityTab(dq);
-      } catch (e) {
-        document.getElementById("subInfo").textContent = "尚未完成 P0 資料載入";
-      }
-
-      currentParams = await fetch("./api/params.json").then(r => r.json());
-      renderParamsForm();
-
       const res = await fetch("./api/results.json");
-      if (res.ok) {
-        backtestData = await res.json();
-        onDataLoaded();
-      }
+      if (res.ok) { data = await res.json(); renderAll(); }
+      loadSentinel();
+      const lcfg = await fetch("./api/sentinel/line-config.json").then(r => r.json());
+      if (lcfg.user_id) document.getElementById("lineUid").value = lcfg.user_id;
     }
 
-    function onDataLoaded() {
-      const combos = backtestData.combos || [];
-      const valid = combos.filter(c => c.is_valid_sample);
-      if (!combos.length) return;
-      if (valid.length) {
-        const top = valid[0];
-        document.getElementById("kpiBestCombo").textContent = `${top.combo_id} (${top.composite_score}分)`;
-        const bestCagrObj = valid.reduce((a, b) => (a.metrics.cagr_pct > b.metrics.cagr_pct ? a : b));
-        const minMddObj = valid.reduce((a, b) => (a.metrics.mdd_pct < b.metrics.mdd_pct ? a : b));
-        document.getElementById("kpiBestCagr").textContent = `${bestCagrObj.metrics.cagr_pct.toFixed(2)}% (${bestCagrObj.combo_id})`;
-        document.getElementById("kpiBestMdd").textContent = `${minMddObj.metrics.mdd_pct.toFixed(2)}% (${minMddObj.combo_id})`;
-      } else {
-        document.getElementById("kpiBestCombo").textContent = "無有效樣本";
-      }
+    function renderAll() {
+      const m = data.active.metrics;
+      const ws = data.weekly_stock_only.metrics;
+      const wd = data.weekly_dual.metrics;
+      const w0 = data.weekly_0050.metrics;
 
-      renderMatrix();
-      renderRanking();
+      document.getElementById("subInfo").textContent = `區間：${data.range.start} ～ ${data.range.end} (${data.range.trading_days}日) ｜ 4檔集中 ｜ 硬停損 -${data.params.hard_stop_pct*100}% ｜ 保本 +${data.params.breakeven_trigger_pct*100}%`;
+      document.getElementById("kpiTotRet").textContent = `+${m.total_return_pct}%`;
+      document.getElementById("kpiCagr").textContent = `CAGR ${m.cagr_pct}% / MDD ${m.mdd_pct}%`;
+      document.getElementById("kpiWStock").textContent = `+${ws.roi_on_cost_pct}%`;
+      document.getElementById("kpiWStockSub").textContent = `淨值 ${Number(ws.final_equity).toLocaleString()} / MDD ${ws.mdd_pct}%`;
+      document.getElementById("kpiWDual").textContent = `+${wd.roi_on_cost_pct}%`;
+      document.getElementById("kpiWDualSub").textContent = `淨值 ${Number(wd.final_equity).toLocaleString()} / MDD ${wd.mdd_pct}%`;
+      document.getElementById("kpiW0050").textContent = `+${w0.roi_on_cost_pct}%`;
+      document.getElementById("kpiW0050Sub").textContent = `淨值 ${Number(w0.final_equity).toLocaleString()} / MDD ${w0.mdd_pct}%`;
+      document.getElementById("kpiContrib").textContent = `NT$ ${Number(ws.total_contributed).toLocaleString()}`;
 
-      const sel = document.getElementById("detailSelect");
-      sel.innerHTML = combos.map(c => `<option value="${c.combo_id}">${c.rank ? '#' + c.rank : 'N/A'} ${c.combo_id} (${c.is_valid_sample ? '評分 ' + c.composite_score : '樣本不足'})</option>`).join("");
-      loadDetail((valid[0] || combos[0]).combo_id);
-    }
+      const rb = document.getElementById("regimeBadge");
+      rb.textContent = data.range.is_bear_today ? "⚠️ 目前大盤：空頭濾網啟動（暫停開新倉）" : "🟢 目前大盤：非空頭（可正常進場）";
+      rb.className = data.range.is_bear_today ? "text-[11px] font-bold text-rose-400 mt-0.5" : "text-[11px] font-bold text-emerald-400 mt-0.5";
 
-    function renderMatrix() {
-      if (!backtestData) return;
-      const metric = document.getElementById("matrixMetric").value;
-      const map = {};
-      backtestData.combos.forEach(c => { map[c.combo_id] = c; });
-
-      let html = `<table class="w-full text-xs border-collapse"><thead><tr><th class="p-2 text-left text-slate-400">選股 \\ 操作</th>`;
-      Object.keys(O_NAMES).forEach(o => { html += `<th class="p-2 text-center text-slate-300">${O_NAMES[o]}</th>`; });
-      html += `</tr></thead><tbody>`;
-
-      Object.keys(S_NAMES).forEach(s => {
-        html += `<tr class="border-t border-slate-800"><td class="p-2 font-semibold text-slate-200 whitespace-nowrap">${S_NAMES[s]}</td>`;
-        Object.keys(O_NAMES).forEach(o => {
-          const cid = `${s}_${o}`;
-          const item = map[cid];
-          if (!item || !item.is_valid_sample) {
-            const trCnt = item ? item.metrics.trade_count : 0;
-            const reason = item && item.na_reason ? item.na_reason : "N/A";
-            html += `<td class="p-1.5"><div title="${reason}" onclick="jumpDetail('${cid}')" class="heat-cell bg-slate-900/90 text-slate-500 rounded-lg p-2.5 text-center border border-slate-800">
-              <div class="font-bold text-sm">N/A</div>
-              <div class="text-[11px] opacity-75">交易 ${trCnt} 筆</div>
-            </div></td>`;
-            return;
-          }
-          const val = metric === "composite_score" ? item.composite_score : item.metrics[metric];
-          let bg = "bg-slate-800/70 text-slate-300";
-          if (metric === "mdd_pct") {
-            bg = val <= 15 ? "bg-emerald-900/50 text-emerald-300" : val <= 25 ? "bg-amber-900/40 text-amber-300" : "bg-rose-900/50 text-rose-300";
-          } else if (metric === "composite_score") {
-            bg = val >= 65 ? "bg-emerald-900/60 text-emerald-300" : val >= 45 ? "bg-sky-900/50 text-sky-300" : "bg-slate-800/70 text-slate-400";
-          } else {
-            bg = val > 0 ? "bg-emerald-900/50 text-emerald-300" : val < 0 ? "bg-rose-900/50 text-rose-300" : "bg-slate-800/70 text-slate-400";
-          }
-          const unit = (metric.includes("pct")) ? "%" : "";
-          html += `<td class="p-1.5"><div onclick="jumpDetail('${cid}')" class="heat-cell ${bg} rounded-lg p-2.5 text-center border border-white/5">
-            <div class="font-bold text-sm">${val}${unit}</div>
-            <div class="text-[11px] opacity-75">交易 ${item.metrics.trade_count} 筆</div>
-          </div></td>`;
-        });
-        html += `</tr>`;
-      });
-      html += `</tbody></table>`;
-      document.getElementById("matrixGrid").innerHTML = html;
-    }
-
-    function renderRanking() {
-      const tbody = document.getElementById("rankingBody");
-      tbody.innerHTML = backtestData.combos.map(c => {
-        const m = c.metrics;
-        const r12 = c.rolling.q3m["12M"] ? c.rolling.q3m["12M"].win_rate_pct : 0;
-        const deg = c.walk_forward.degradation_ratio ?? 0;
-        if (!c.is_valid_sample) {
-          return `<tr class="hover:bg-slate-800/40 cursor-pointer text-slate-500" onclick="jumpDetail('${c.combo_id}')">
-            <td class="py-2 px-2">N/A</td>
-            <td class="py-2 px-2 font-semibold">${c.combo_id}</td>
-            <td class="py-2 px-2" colspan="8">${c.na_reason || 'N/A（樣本不足）'}</td>
-            <td class="py-2 px-2">${m.trade_count}</td>
-          </tr>`;
-        }
-        return `<tr class="hover:bg-slate-800/40 cursor-pointer" onclick="jumpDetail('${c.combo_id}')">
-          <td class="py-2 px-2 font-bold text-sky-400">#${c.rank}</td>
-          <td class="py-2 px-2 font-semibold text-white">${c.combo_id}</td>
-          <td class="py-2 px-2 font-bold text-emerald-400">${c.composite_score}</td>
-          <td class="py-2 px-2 ${m.total_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${m.total_return_pct}%</td>
-          <td class="py-2 px-2">${m.cagr_pct}%</td>
-          <td class="py-2 px-2 text-amber-400">${m.mdd_pct}%</td>
-          <td class="py-2 px-2">${m.sharpe}</td>
-          <td class="py-2 px-2">${m.sortino}</td>
-          <td class="py-2 px-2">${r12}%</td>
-          <td class="py-2 px-2">${deg}</td>
-          <td class="py-2 px-2">${m.trade_count}</td>
-        </tr>`;
-      }).join("");
-    }
-
-    function jumpDetail(cid) {
-      document.getElementById("detailSelect").value = cid;
-      loadDetail(cid);
-      switchTab("detail", document.querySelectorAll(".tab-btn")[2]);
-    }
-
-    async function loadDetail(cid) {
-      const summary = backtestData.combos.find(c => c.combo_id === cid);
-      const det = await fetch(`../api/results.json/${cid}.json`).then(r => r.json());
-      document.getElementById("detailTitle").textContent = `${cid}（${S_NAMES[summary.strategy_id]} ＋ ${O_NAMES[summary.op_id]}）`;
-      document.getElementById("detailSub").textContent = `綜合評分 ${summary.composite_score} ｜ ${summary.dedup_note || '無重疊訊號'}`;
-
-      // Chart
-      const el = document.getElementById("equityChart");
-      if (!chartInst) chartInst = echarts.init(el);
-      chartInst.setOption({
+      // Weekly 3-track Chart
+      if (!weeklyChart) weeklyChart = echarts.init(document.getElementById("weeklyChart"));
+      weeklyChart.setOption({
         backgroundColor: "transparent",
         tooltip: { trigger: "axis" },
-        grid: { left: 16, right: 20, top: 20, bottom: 20, containLabel: true },
-        xAxis: { type: "category", data: det.daily_equity.map(d => d.date), axisLabel: { color: "#94a3b8" } },
+        legend: { data: ["100% 全個股(不做ETF)", "50/50 雙層配置", "100% 0050", "累計投入本金"], textStyle: { color: "#cbd5e1" } },
+        grid: { left: 16, right: 20, top: 35, bottom: 20, containLabel: true },
+        xAxis: { type: "category", data: data.weekly_stock_only.equity_curve.map(d => d.date), axisLabel: { color: "#94a3b8" } },
         yAxis: { type: "value", scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } } },
-        series: [{
-          name: "帳戶淨值 (NTD)",
-          type: "line",
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { width: 2, color: "#38bdf8" },
-          areaStyle: { color: "rgba(56,189,248,0.12)" },
-          data: det.daily_equity.map(d => d.equity)
-        }]
+        series: [
+          { name: "100% 全個股(不做ETF)", type: "line", showSymbol: false, lineStyle: { width: 2.5, color: "#f59e0b" }, data: data.weekly_stock_only.equity_curve.map(d => d.equity) },
+          { name: "50/50 雙層配置", type: "line", showSymbol: false, lineStyle: { width: 2.2, color: "#22c55e" }, data: data.weekly_dual.equity_curve.map(d => d.equity) },
+          { name: "100% 0050", type: "line", showSymbol: false, lineStyle: { width: 1.5, color: "#94a3b8" }, data: data.weekly_0050.equity_curve.map(d => d.equity) },
+          { name: "累計投入本金", type: "line", showSymbol: false, lineStyle: { width: 1.5, color: "#475569", type: "dashed" }, data: data.weekly_stock_only.equity_curve.map(d => d.contributed) }
+        ]
       });
 
-      // Rolling
-      const q3 = summary.rolling.q3m;
-      document.getElementById("rollingBody").innerHTML = ["3M", "6M", "12M", "24M"].map(w => {
-        const r = q3[w] || {};
-        return `<tr><td class="py-1.5 font-semibold">${w}</td><td>${r.count || 0}</td><td>${r.mean_pct || 0}%</td><td>${r.median_pct || 0}%</td><td class="text-emerald-400">${r.win_rate_pct || 0}%</td><td>${r.best_pct || 0}% / ${r.worst_pct || 0}%</td></tr>`;
+      // Weekly Compare Table
+      const wRows = [
+        ["🔥 100% 全個股進攻（不做 ETF）", ws, "text-amber-400"],
+        ["🛡️ 50% 0050 ＋ 50% 個股雙層", wd, "text-emerald-400"],
+        ["📊 100% 買進 0050（對照組）", w0, "text-slate-300"]
+      ];
+      document.getElementById("weeklyCompareBody").innerHTML = wRows.map(([lbl, x, cls]) => `
+        <tr>
+          <td class="py-2 font-semibold ${cls}">${lbl}</td>
+          <td>NT$ ${Number(x.total_contributed).toLocaleString()}</td>
+          <td class="font-bold text-white">NT$ ${Number(x.final_equity).toLocaleString()}</td>
+          <td class="text-emerald-400">+NT$ ${Number(x.net_profit).toLocaleString()}</td>
+          <td class="font-bold ${cls}">+${x.roi_on_cost_pct}%</td>
+          <td class="text-amber-300">${x.mdd_pct}%</td>
+          <td>${x.trade_count ? `${x.win_rate_pct}% / ${x.trade_count}筆` : '買進持有'}</td>
+        </tr>
+      `).join("");
+
+      // Main 100W Chart
+      if (!mainChart) mainChart = echarts.init(document.getElementById("mainChart"));
+      mainChart.setOption({
+        backgroundColor: "transparent",
+        tooltip: { trigger: "axis" },
+        legend: { data: ["100萬主力版", "0050單筆"], textStyle: { color: "#cbd5e1" } },
+        grid: { left: 16, right: 16, top: 32, bottom: 20, containLabel: true },
+        xAxis: { type: "category", data: data.active.equity_curve.map(d => d.date), axisLabel: { color: "#94a3b8" } },
+        yAxis: { type: "value", scale: true, axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } } },
+        series: [
+          { name: "100萬主力版", type: "line", showSymbol: false, lineStyle: { width: 2.2, color: "#38bdf8" }, data: data.active.equity_curve.map(d => d.equity) },
+          { name: "0050單筆", type: "line", showSymbol: false, lineStyle: { width: 1.5, color: "#64748b", type: "dashed" }, data: data.benchmark_0050.equity_curve.map(d => d.equity) }
+        ]
+      });
+
+      // Yearly comparison table
+      const bm = data.benchmark_0050.metrics;
+      document.getElementById("yearlyTableBody").innerHTML = ["2022", "2023", "2024", "2025", "2026"].map(y => {
+        const fmt = (v) => v === undefined ? "--" : `<span class="${v>=0?'text-emerald-400':'text-rose-400'} font-semibold">${v}%</span>`;
+        return `<tr><td class="py-1.5 font-semibold text-white">${y}</td><td>${fmt(m.yearly_returns[y])}</td><td>${fmt(ws.yearly_returns[y])}</td><td>${fmt(wd.yearly_returns[y])}</td><td>${fmt(bm.yearly_returns[y])}</td></tr>`;
       }).join("");
 
-      // WF & Regime
-      const wf = summary.walk_forward;
-      document.getElementById("wfCards").innerHTML = [
-        ["訓練集 (IS)", wf.in_sample], ["驗證集 (Val)", wf.validation], ["樣本外 (OOS)", wf.out_of_sample]
-      ].map(([lbl, v]) => `<div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-slate-400">${lbl}</div><div class="font-bold text-sm mt-0.5">${v ? v.return_pct : 0}%</div><div class="text-[11px] text-slate-500">年化 ${v ? v.ann_return_pct : 0}%</div></div>`).join("");
+      renderRolling();
 
-      const rg = summary.regime_breakdown;
-      document.getElementById("regimeCards").innerHTML = [
-        ["多頭", rg.BULL], ["空頭", rg.BEAR], ["盤整", rg.SIDEWAYS], ["高波動", rg.HIGH_VOL]
-      ].map(([lbl, v]) => `<div class="p-2 rounded-lg bg-slate-900 border border-slate-800"><div class="text-slate-400">${lbl}</div><div class="font-bold mt-0.5">${v ? v.cum_return_pct : 0}%</div><div class="text-[11px] text-slate-500">${v ? v.days : 0}日</div></div>`).join("");
+      document.getElementById("picksBody").innerHTML = (data.today_picks || []).map(p => `
+        <tr>
+          <td class="py-2 font-bold text-sky-400">${p.symbol}</td><td class="text-white">${p.name}</td>
+          <td>${p.close}</td><td>${p.rs_rank}</td><td>${p.vol_ratio}x</td><td class="text-emerald-400">${p.trust_consec_buy}日</td>
+          <td class="text-rose-400">${p.stop_price}</td><td class="text-amber-300">${p.breakeven_price}</td>
+          <td><button onclick="quickAdd('${p.symbol}','${p.name}',${p.close})" class="px-2 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">+ 加入哨兵</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="9" class="py-4 text-center text-slate-500">最新交易日無符合條件之候選股</td></tr>`;
 
-      // Trades
-      const trs = (det.trades || []).slice(-50).reverse();
+      renderTrades();
+    }
+
+    function renderRolling() {
+      const mode = document.getElementById("rollModeSelect").value;
+      const roll = data[mode].rolling;
+      const mkRoll = (obj) => ["3M", "6M", "12M", "24M"].map(k => {
+        const r = obj[k] || {};
+        return `<tr><td class="py-1.5 font-semibold text-white">${k}</td><td>${r.count}</td><td>${r.mean_pct}%</td><td>${r.median_pct}%</td><td class="text-emerald-400 font-bold">${r.win_rate_pct}%</td><td>${r.best_pct}% / ${r.worst_pct}%</td></tr>`;
+      }).join("");
+      document.getElementById("roll3Body").innerHTML = mkRoll(roll.q3m);
+      document.getElementById("roll6Body").innerHTML = mkRoll(roll.q6m);
+    }
+
+    function renderTrades() {
+      const tMode = document.getElementById("tradeMode").value;
+      const sMode = document.getElementById("tradeSort").value;
+      let trs = [...data[tMode].trades];
+      document.getElementById("trTotal").textContent = trs.length;
+      if (sMode === "latest") trs = trs.reverse().slice(0, 50);
+      else if (sMode === "best") trs = trs.sort((a, b) => b.pnl - a.pnl).slice(0, 50);
+      else trs = trs.sort((a, b) => a.pnl - b.pnl).slice(0, 50);
+
       document.getElementById("tradesBody").innerHTML = trs.map(t => `<tr>
-        <td class="py-1.5 font-semibold text-white">${t.symbol}</td><td>${t.entry_date}</td><td>${t.exit_date}</td><td>${t.shares}</td>
-        <td>${t.entry_price}</td><td>${t.exit_price}</td>
-        <td class="${t.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.pnl}</td>
-        <td class="${t.ret_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.ret_pct}%</td>
+        <td class="py-1.5 font-semibold text-white">${t.symbol} ${t.name || ''}</td>
+        <td>${t.entry_date}</td><td>${t.exit_date}</td><td>${t.shares}</td><td>${t.entry_price}</td><td>${t.exit_price}</td>
+        <td class="${t.pnl>=0?'text-emerald-400':'text-rose-400'}">${t.pnl}</td>
+        <td class="${t.ret_pct>=0?'text-emerald-400':'text-rose-400'}">${t.ret_pct}%</td>
         <td class="text-slate-400">${t.reason}</td>
       </tr>`).join("");
     }
 
-    function renderParamsForm() {
-      const fields = [
-        ["o1_hard_stop_pct", "O1 硬性停損比例 (例如 0.075 = 7.5%)"],
-        ["o1_take_profit_pct", "O1 停利比例 (例如 0.225 = 22.5%)"],
-        ["max_position_pct", "單一標的持倉上限 (預設 0.20)"],
-        ["max_holdings", "最多同時持有檔數 (預設 10)"],
-        ["risk_per_trade_pct", "單筆風險預算 (預設 0.01)"],
-        ["ma_pullback_tolerance", "S5 均線拉回誤差 (預設 0.025)"],
-        ["kd_oversold_threshold", "S5 KD 低檔門檻 (預設 25)"],
-        ["breakout_vol_ratio", "突破成交量倍數 (預設 1.40)"],
-        ["regime_ma_period", "大盤市場分段 MA 週期 (預設 60)"]
-      ];
-      document.getElementById("paramsForm").innerHTML = fields.map(([k, lbl]) => `
-        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800">
-          <label class="block text-slate-300 mb-1">${lbl}</label>
-          <input type="number" step="any" id="param_${k}" value="${currentParams[k]}" />
-        </div>
-      `).join("");
+    async function quickAdd(sym, name, px) {
+      await fetch("./api/sentinel/holdings.json", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ symbol: sym, name, entry_price: px, shares: 100 }) });
+      await loadSentinel();
+      alert(`已將 ${sym} ${name} (成本 ${px}) 加入盤中哨兵！`);
     }
 
-    async function saveAndRerun() {
-      Object.keys(currentParams).forEach(k => {
-        const el = document.getElementById("param_" + k);
-        if (el) currentParams[k] = Number(el.value);
-      });
-      await runBacktest();
+    async function addHolding() {
+      const sym = document.getElementById("hSym").value.trim();
+      const name = document.getElementById("hName").value.trim();
+      const entry = Number(document.getElementById("hEntry").value);
+      const shares = Number(document.getElementById("hShares").value) || 100;
+      if (!sym || !entry) return alert("請輸入代號與成本價");
+      await fetch("./api/sentinel/holdings.json", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ symbol: sym, name, entry_price: entry, shares }) });
+      document.getElementById("hSym").value = ""; document.getElementById("hName").value = ""; document.getElementById("hEntry").value = "";
+      loadSentinel();
     }
 
-    function renderQualityTab(dq) {
-      const cov = dq.financial_coverage_pct || {};
-      const bars = Object.entries(cov).map(([k, v]) => `
-        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800">
-          <div class="flex justify-between mb-1"><span class="font-semibold text-slate-200">${k}</span><span class="text-emerald-400 font-bold">${v}%</span></div>
-          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500" style="width:${v}%"></div></div>
-        </div>
-      `).join("");
-      const gaps = (dq.known_free_data_gaps || []).map(g => `<li class="text-amber-300">${g}</li>`).join("");
-      document.getElementById("qualityContent").innerHTML = `
-        <div class="p-3 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200">
-          <strong>⚠️ 樣本與偏差提醒：</strong>${dq.sample_bias_notice || ''}
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">${bars}</div>
-        <div class="p-4 rounded-lg bg-slate-900 border border-slate-800">
-          <div class="font-bold text-white mb-2">已知免費資料源缺口（系統已依規格標記 N/A）</div>
-          <ul class="list-disc pl-5 space-y-1">${gaps}</ul>
-        </div>
-      `;
+    async function delHolding(sym) { await fetch(`./api/sentinel/holdings.json/${sym}`, { method: "DELETE" }); loadSentinel(); }
+
+    async function loadSentinel() {
+      const res = await fetch("./api/sentinel/holdings.json").then(r => r.json());
+      document.getElementById("sentinelBody").innerHTML = (res.holdings || []).map(h => `
+        <tr>
+          <td class="py-2 font-bold text-white">${h.symbol} ${h.name}</td>
+          <td>${h.shares}</td><td>${h.entry_price}</td><td>${h.live_price || '--'}</td>
+          <td class="${(h.pnl_pct||0)>=0?'text-emerald-400':'text-rose-400'}">${h.pnl_pct !== null ? h.pnl_pct+'%' : '--'}</td>
+          <td class="text-rose-400 font-semibold">${h.stop_price}</td>
+          <td class="text-amber-300">${h.breakeven_price}</td>
+          <td>${h.status}</td>
+          <td><button onclick="delHolding('${h.symbol}')" class="text-slate-500 hover:text-rose-400">刪除</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="9" class="py-4 text-center text-slate-500">尚未登記持股</td></tr>`;
     }
 
-    async function runBacktest() {
-      alert('此為 GitHub Pages 靜態審查預覽版，無法在瀏覽器端重跑 Python 回測引擎。請檢視已預先算好的 32 組五年回測結果與明細。');
+    async function saveLine() {
+      const token = document.getElementById("lineToken").value.trim();
+      const uid = document.getElementById("lineUid").value.trim();
+      await fetch("./api/sentinel/line-config.json", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ channel_access_token: token, user_id: uid }) });
+      alert("LINE 設定已儲存");
+    }
+
+    async function testLine() {
+      const r = await fetch("/api/sentinel/test-line", { method: "POST" }).then(x => x.json());
+      alert(r.sent ? "測試通知已送出！" : ("發送失敗：" + (r.reason || r.resp)));
+    }
+
+    async function checkSentinelNow() {
+      const r = await fetch("/api/sentinel/check-now", { method: "POST" }).then(x => x.json());
+      loadSentinel();
+      alert(`檢查完成！共觸發 ${r.alerts_count} 則警示。`);
+    }
+
+    async function rerunBacktest() {
+      alert('此為 GitHub Pages 靜態審查預覽版，無法在瀏覽器端重跑 Python 回測引擎。請檢視已預先算好的五年雙模式回測結果。');
       return;
       const btn = document.getElementById("runBtn");
-      const banner = document.getElementById("progressBanner");
-      btn.disabled = true;
-      btn.textContent = "⏳ 背景運算中...";
-      banner.classList.remove("hidden");
-      try {
-        await fetch("/api/run-backtest", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(currentParams)
-        });
-        while (true) {
-          await new Promise(r => setTimeout(r, 700));
-          const st = await fetch("/api/backtest-status").then(r => r.json());
-          document.getElementById("progressMsg").textContent = `${st.message} (${st.elapsed_sec}s)`;
-          document.getElementById("progressPct").textContent = `${st.progress_pct}%`;
-          document.getElementById("progressBar").style.width = `${st.progress_pct}%`;
-          if (st.status === "completed") {
-            backtestData = await fetch("./api/results.json").then(r => r.json());
-            onDataLoaded();
-            break;
-          }
-          if (st.status === "failed") {
-            alert("回測失敗：" + st.error);
-            break;
-          }
-        }
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "▶ 執行 32 組五年回測";
-        setTimeout(() => banner.classList.add("hidden"), 2500);
-      }
-    }
-
-    function exportCSV() {
-      if (!backtestData) return;
-      const rows = [["Rank", "Combo", "Score", "TotalReturn%", "CAGR%", "MDD%", "Sharpe", "Sortino", "Trades"]];
-      backtestData.combos.forEach(c => {
-        const m = c.metrics;
-        rows.push([c.rank, c.combo_id, c.composite_score, m.total_return_pct, m.cagr_pct, m.mdd_pct, m.sharpe, m.sortino, m.trade_count]);
-      });
-      const csv = rows.map(r => r.join(",")).join("\n");
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "tw_backtest_32_combos.csv";
-      a.click();
+      btn.disabled = true; btn.textContent = "⏳ 運算中...";
+      try { data = await fetch("/api/run", { method: "POST" }).then(r => r.json()); renderAll(); }
+      finally { btn.disabled = false; btn.textContent = "▶ 重跑五年驗證"; }
     }
 
     init();
